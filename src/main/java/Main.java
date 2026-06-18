@@ -446,10 +446,21 @@ public class Main {
                 }
             } else if (command.equals("jobs")) {
                 // List running background jobs
+                // determine most recent and previous job ids for markers
+                int maxId = 0;
+                int secondMaxId = 0;
+                for (Job jb : backgroundJobs) {
+                    if (jb.id > maxId) {
+                        secondMaxId = maxId;
+                        maxId = jb.id;
+                    } else if (jb.id > secondMaxId) {
+                        secondMaxId = jb.id;
+                    }
+                }
                 for (Job j : new ArrayList<>(backgroundJobs)) {
                     Process p = j.process;
                     if (p.isAlive()) {
-                        String marker = (j.id == nextJobId - 1) ? "+" : " ";
+                        String marker = (j.id == maxId) ? "+" : (j.id == secondMaxId ? "-" : " ");
                         String line = "[" + j.id + "]" + marker + "  Running                 " + j.command + " &";
                         System.out.println(line);
                     } else {
@@ -545,13 +556,24 @@ public class Main {
                             }
                         } else if (segCmd.equals("jobs")) {
                             StringBuilder sb = new StringBuilder();
+                            // determine markers (most recent '+' and previous '-')
+                            int maxId = 0;
+                            int secondMaxId = 0;
+                            for (Job jb : backgroundJobs) {
+                                if (jb.id > maxId) {
+                                    secondMaxId = maxId;
+                                    maxId = jb.id;
+                                } else if (jb.id > secondMaxId) {
+                                    secondMaxId = jb.id;
+                                }
+                            }
                             for (Job j : new ArrayList<>(backgroundJobs)) {
                                 Process p = j.process;
                                 if (p.isAlive()) {
                                     if (sb.length() > 0) {
                                         sb.append(System.lineSeparator());
                                     }
-                                    String marker = (j.id == nextJobId - 1) ? "+" : " ";
+                                    String marker = (j.id == maxId) ? "+" : (j.id == secondMaxId ? "-" : " ");
                                     sb.append("[").append(j.id).append("]").append(marker)
                                             .append("  Running                 ")
                                             .append(j.command).append(" &");
