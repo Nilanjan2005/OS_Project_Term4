@@ -13,7 +13,8 @@ public class Main {
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo")
                 || cmd.equals("exit")
-                || cmd.equals("type");
+                || cmd.equals("type")
+                || cmd.equals("pwd");
     }
 
     private static Path findExecutable(String command) {
@@ -65,6 +66,10 @@ public class Main {
                 }
             }
 
+            else if (command.equals("pwd")) {
+                System.out.println(System.getProperty("user.dir"));
+            }
+
             else if (command.equals("type")) {
                 if (parts.length < 2) {
                     continue;
@@ -101,8 +106,7 @@ public class Main {
                     processArgs.add(parts[i]);
                 }
 
-                ProcessBuilder pb =
-                        new ProcessBuilder(processArgs);
+                ProcessBuilder pb = new ProcessBuilder(processArgs);
 
                 pb.directory(executable.getParent().toFile());
 
