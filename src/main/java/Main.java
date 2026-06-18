@@ -65,7 +65,6 @@ public class Main {
     static void reapJobs(boolean forcePrintAll) {
         if (jobs.isEmpty()) return;
 
-        // Introduce a microscopic window for exiting background processes to cleanly flip state
         try {
             Thread.sleep(20);
         } catch (InterruptedException e) {
@@ -314,16 +313,96 @@ public class Main {
                 continue;
             }
 
-            // --- Handle Pipelines (|) ---
-            int pipeIndex = -1;
+            // --- Track and Count Pipeline Operators ---
+            List<Integer> pipeIndices = new ArrayList<>();
             for (int i = 0; i < parts.length; i++) {
                 if ("|".equals(parts[i])) {
-                    pipeIndex = i;
-                    break;
+                    pipeIndices.add(i);
                 }
             }
 
-            if (pipeIndex != -1) {
+            // CASE A: Multi-Stage Pipelines (3 or more commands)
+            if (pipeIndices.size() > 1) {
+                List<String[]> segments = new ArrayList<>();
+                List<String> currentSegment = new ArrayList<>();
+                for (String token : parts) {
+                    if ("|".equals(token)) {
+                        segments.add(currentSegment.toArray(new String[0]));
+                        currentSegment = new ArrayList<>();
+                    } else {
+                        currentSegment.add(token);
+                    }
+                }
+                segments.add(currentSegment.toArray(new String[0]));
+
+                List<ProcessBuilder> pbList = new ArrayList<>();
+                List<RedirectionInfo> redirList = new ArrayList<>();
+
+                for (String[] segment : segments) {
+                    RedirectionInfo redir = extractRedirection(segment);
+                    redirList.add(redir);
+
+                    ProcessBuilder pb = new ProcessBuilder(redir.args);
+                    pb.directory(new File(currentDir));
+
+                    // Pipeline commands standard redirection rules
+                    pb.redirectInput(ProcessBuilder.Redirect.PIPE);
+                    pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                    if (redir.errorFile != null) {
+                        File errFile = new File(redir.errorFile);
+                        if (redir.errorAppend) pb.redirectError(ProcessBuilder.Redirect.appendTo(errFile));
+                        else pb.redirectError(ProcessBuilder.Redirect.to(errFile));
+                    }
+                    pbList.add(pb);
+                }
+
+                // First command standard input setup
+                pbList.get(0).redirectInput(ProcessBuilder.Redirect.INHERIT);
+
+                // Last command standard output configuration
+                RedirectionInfo lastRedir = redirList.get(redirList.size() - 1);
+                ProcessBuilder lastPb = pbList.get(pbList.size() - 1);
+                if (lastRedir.outputFile != null) {
+                    File outFile = new File(lastRedir.outputFile);
+                    if (lastRedir.outputAppend) lastPb.redirectOutput(ProcessBuilder.Redirect.appendTo(outFile));
+                    else lastPb.redirectOutput(ProcessBuilder.Redirect.to(outFile));
+                } else {
+                    lastPb.redirectOutput(ProcessBuilder.Redirect.INHERIT);
+                }
+
+                try {
+                    List<Process> pList = ProcessBuilder.startPipeline(pbList);
+                    Process lastProcess = pList.get(pList.size() - 1);
+
+                    if (lastRedir.background) {
+                        int id = getSmallestAvailableJobId();
+                        List<String> cmdParts = new ArrayList<>();
+                        for (RedirectionInfo r : redirList) {
+                            cmdParts.add(String.join(" ", r.args));
+                        }
+                        String baseCommand = String.join(" | ", cmdParts);
+                        Job j = new Job(id, lastProcess, baseCommand, ++globalSequence);
+                        jobs.add(j);
+                        long pid = -1;
+                        try { pid = lastProcess.pid(); } catch (Throwable t) {}
+                        System.out.println("[" + id + "] " + pid);
+                    } else {
+                        // Foreground execution waits sequentially for everyone to settle
+                        for (Process p : pList) {
+                            p.waitFor();
+                        }
+                    }
+                } catch (Exception e) {
+                    System.err.println("Pipeline error: " + e.getMessage());
+                }
+                continue;
+            } 
+            
+            // CASE B: Dual-Command Pipelines (2 commands)
+            else if (pipeIndices.size() == 1) {
+                int pipeIndex = pipeIndices.get(0);
                 String[] parts1 = java.util.Arrays.copyOfRange(parts, 0, pipeIndex);
                 String[] parts2 = java.util.Arrays.copyOfRange(parts, pipeIndex + 1, parts.length);
 
