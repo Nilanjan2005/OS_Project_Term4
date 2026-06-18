@@ -14,7 +14,8 @@ public class Main {
         return cmd.equals("echo")
                 || cmd.equals("exit")
                 || cmd.equals("type")
-                || cmd.equals("pwd");
+                || cmd.equals("pwd")
+                || cmd.equals("cd");
     }
 
     private static Path findExecutable(String command) {
@@ -38,7 +39,11 @@ public class Main {
     }
 
     public static void main(String[] args) throws Exception {
+
         Scanner sc = new Scanner(System.in);
+
+        Path currentDirectory =
+                Path.of(System.getProperty("user.dir")).toAbsolutePath();
 
         while (true) {
             System.out.print("$ ");
@@ -67,10 +72,27 @@ public class Main {
             }
 
             else if (command.equals("pwd")) {
-                System.out.println(System.getProperty("user.dir"));
+                System.out.println(currentDirectory);
+            }
+
+            else if (command.equals("cd")) {
+
+                if (parts.length < 2) {
+                    continue;
+                }
+
+                Path targetDir = Path.of(parts[1]);
+
+                if (Files.exists(targetDir) && Files.isDirectory(targetDir)) {
+                    currentDirectory = targetDir.toAbsolutePath().normalize();
+                } else {
+                    System.out.println(
+                            "cd: " + parts[1] + ": No such file or directory");
+                }
             }
 
             else if (command.equals("type")) {
+
                 if (parts.length < 2) {
                     continue;
                 }
@@ -91,6 +113,7 @@ public class Main {
             }
 
             else {
+
                 Path executable = findExecutable(command);
 
                 if (executable == null) {
@@ -108,15 +131,15 @@ public class Main {
 
                 ProcessBuilder pb = new ProcessBuilder(processArgs);
 
-                pb.directory(executable.getParent().toFile());
+                pb.directory(currentDirectory.toFile());
 
                 Process process = pb.start();
 
-                try (BufferedReader reader =
-                        new BufferedReader(
-                                new InputStreamReader(process.getInputStream()))) {
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(process.getInputStream()))) {
 
                     String line;
+
                     while ((line = reader.readLine()) != null) {
                         System.out.println(line);
                     }
