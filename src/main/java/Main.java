@@ -102,6 +102,17 @@ public class Main {
                     continue;
                 }
 
+                if (c == '2' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+
+                    args.add("2>");
+                    i++;
+                    continue;
+                }
+
                 if (c == '>' || c == '|') {
                     if (current.length() > 0) {
                         args.add(current.toString());
@@ -196,9 +207,9 @@ public class Main {
 
                 String output = "";
 
-                if (parts.size() > 1) {
+                if (commandParts.size() > 1) {
                     output = String.join(" ",
-                            parts.subList(1, parts.size()));
+                            commandParts.subList(1, commandParts.size()));
                 }
 
                 if (outputPath != null) {
