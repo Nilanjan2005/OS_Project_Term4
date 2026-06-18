@@ -41,17 +41,28 @@ public class Main {
         List<String> args = new ArrayList<>();
 
         StringBuilder current = new StringBuilder();
+
         boolean inSingleQuotes = false;
+        boolean inDoubleQuotes = false;
 
         for (int i = 0; i < input.length(); i++) {
+
             char c = input.charAt(i);
 
-            if (c == '\'') {
+            if (c == '\'' && !inDoubleQuotes) {
                 inSingleQuotes = !inSingleQuotes;
                 continue;
             }
 
-            if (Character.isWhitespace(c) && !inSingleQuotes) {
+            if (c == '"' && !inSingleQuotes) {
+                inDoubleQuotes = !inDoubleQuotes;
+                continue;
+            }
+
+            if (Character.isWhitespace(c)
+                    && !inSingleQuotes
+                    && !inDoubleQuotes) {
+
                 if (current.length() > 0) {
                     args.add(current.toString());
                     current.setLength(0);
@@ -195,8 +206,9 @@ public class Main {
 
                 Process process = pb.start();
 
-                try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(process.getInputStream()))) {
+                try (BufferedReader reader =
+                             new BufferedReader(
+                                     new InputStreamReader(process.getInputStream()))) {
 
                     String line;
 
