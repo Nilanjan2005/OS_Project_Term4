@@ -43,10 +43,12 @@ public class Main {
         Scanner sc = new Scanner(System.in);
 
         Path currentDirectory =
-                Path.of(System.getProperty("user.dir")).toAbsolutePath();
+                Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
 
         while (true) {
+
             System.out.print("$ ");
+
             String input = sc.nextLine();
 
             String[] parts = input.split(" ");
@@ -62,6 +64,7 @@ public class Main {
             }
 
             else if (command.equals("echo")) {
+
                 if (parts.length > 1) {
                     System.out.println(
                             String.join(" ",
@@ -81,13 +84,27 @@ public class Main {
                     continue;
                 }
 
-                Path targetDir = Path.of(parts[1]);
+                String pathArg = parts[1];
 
-                if (Files.exists(targetDir) && Files.isDirectory(targetDir)) {
-                    currentDirectory = targetDir.toAbsolutePath().normalize();
+                Path targetDir;
+
+                if (Path.of(pathArg).isAbsolute()) {
+                    targetDir = Path.of(pathArg);
                 } else {
+                    targetDir = currentDirectory.resolve(pathArg);
+                }
+
+                targetDir = targetDir.normalize();
+
+                if (Files.exists(targetDir)
+                        && Files.isDirectory(targetDir)) {
+
+                    currentDirectory = targetDir;
+
+                } else {
+
                     System.out.println(
-                            "cd: " + parts[1] + ": No such file or directory");
+                            "cd: " + pathArg + ": No such file or directory");
                 }
             }
 
@@ -100,8 +117,11 @@ public class Main {
                 String target = parts[1];
 
                 if (isBuiltin(target)) {
+
                     System.out.println(target + " is a shell builtin");
+
                 } else {
+
                     Path executable = findExecutable(target);
 
                     if (executable != null) {
