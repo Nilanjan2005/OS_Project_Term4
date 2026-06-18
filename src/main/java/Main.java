@@ -442,6 +442,16 @@ public class Main {
                         touchFile(errorPath);
                     }
                 }
+            } else if (command.equals("jobs")) {
+                // List running background jobs
+                for (Job j : new ArrayList<>(backgroundJobs)) {
+                    Process p = j.process;
+                    if (p.isAlive()) {
+                        System.out.println("[" + j.id + "] " + p.pid());
+                    } else {
+                        backgroundJobs.remove(j);
+                    }
+                }
             } else {
                 // Support pipelines by splitting on '|'
                 List<List<String>> segments = new ArrayList<>();
@@ -529,6 +539,20 @@ public class Main {
                                     }
                                 }
                             }
+                        } else if (segCmd.equals("jobs")) {
+                            StringBuilder sb = new StringBuilder();
+                            for (Job j : new ArrayList<>(backgroundJobs)) {
+                                Process p = j.process;
+                                if (p.isAlive()) {
+                                    if (sb.length() > 0) {
+                                        sb.append(System.lineSeparator());
+                                    }
+                                    sb.append("[").append(j.id).append("] ").append(p.pid());
+                                } else {
+                                    backgroundJobs.remove(j);
+                                }
+                            }
+                            builtOut = sb.toString();
                         }
 
                         inputData = builtOut.getBytes();
