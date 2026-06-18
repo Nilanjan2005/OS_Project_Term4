@@ -263,22 +263,23 @@ public class Main {
 
                 Process process = pb.start();
 
-                try (BufferedReader reader
-                        = new BufferedReader(
-                                new InputStreamReader(process.getInputStream()))) {
+                if (outputPath == null) {
+                    try (BufferedReader reader
+                            = new BufferedReader(
+                                    new InputStreamReader(process.getInputStream()))) {
 
-                    String line;
+                        String line;
 
-                    while ((line = reader.readLine()) != null) {
-                        System.out.println(line);
+                        while ((line = reader.readLine()) != null) {
+                            System.out.println(line);
+                        }
                     }
                 }
+
+                process.waitFor();
             }
-
-            process.waitFor();
         }
-    }
 
-    sc.close ();
-}
+        sc.close();
+    }
 }
