@@ -37,56 +37,77 @@ public class Main {
         return null;
     }
 
-    private static List<String> parseCommand(String input) {
-        List<String> args = new ArrayList<>();
+   private static List<String> parseCommand(String input) {
+    List<String> args = new ArrayList<>();
 
-        StringBuilder current = new StringBuilder();
+    StringBuilder current = new StringBuilder();
 
-        boolean inSingleQuotes = false;
-        boolean inDoubleQuotes = false;
+    boolean inSingleQuotes = false;
+    boolean inDoubleQuotes = false;
 
-        for (int i = 0; i < input.length(); i++) {
+    for (int i = 0; i < input.length(); i++) {
 
-            char c = input.charAt(i);
+        char c = input.charAt(i);
 
-            // Backslash escaping outside quotes
-            if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
-                if (i + 1 < input.length()) {
-                    current.append(input.charAt(i + 1));
+        // Backslash escaping outside quotes
+        if (c == '\\' && !inSingleQuotes && !inDoubleQuotes) {
+            if (i + 1 < input.length()) {
+                current.append(input.charAt(i + 1));
+                i++;
+            }
+            continue;
+        }
+
+        // Backslash escaping inside double quotes
+        if (c == '\\' && inDoubleQuotes) {
+
+            if (i + 1 < input.length()) {
+
+                char next = input.charAt(i + 1);
+
+                if (next == '"' || next == '\\') {
+                    current.append(next);
                     i++;
+                    continue;
                 }
+
+                // For all other chars, keep the backslash
+                current.append('\\');
+                current.append(next);
+                i++;
                 continue;
-            }
-
-            if (c == '\'' && !inDoubleQuotes) {
-                inSingleQuotes = !inSingleQuotes;
-                continue;
-            }
-
-            if (c == '"' && !inSingleQuotes) {
-                inDoubleQuotes = !inDoubleQuotes;
-                continue;
-            }
-
-            if (Character.isWhitespace(c)
-                    && !inSingleQuotes
-                    && !inDoubleQuotes) {
-
-                if (current.length() > 0) {
-                    args.add(current.toString());
-                    current.setLength(0);
-                }
-            } else {
-                current.append(c);
             }
         }
 
-        if (current.length() > 0) {
-            args.add(current.toString());
+        if (c == '\'' && !inDoubleQuotes) {
+            inSingleQuotes = !inSingleQuotes;
+            continue;
         }
 
-        return args;
+        if (c == '"' && !inSingleQuotes) {
+            inDoubleQuotes = !inDoubleQuotes;
+            continue;
+        }
+
+        if (Character.isWhitespace(c)
+                && !inSingleQuotes
+                && !inDoubleQuotes) {
+
+            if (current.length() > 0) {
+                args.add(current.toString());
+                current.setLength(0);
+            }
+        } else {
+            current.append(c);
+        }
     }
+
+    if (current.length() > 0) {
+        args.add(current.toString());
+    }
+
+    return args;
+}
 
     public static void main(String[] args) throws Exception {
 
