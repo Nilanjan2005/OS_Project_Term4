@@ -190,6 +190,17 @@ public class Main {
         Files.writeString(path, "");
     }
 
+    private static void ensureFileExists(Path path) throws Exception {
+        Path parent = path.getParent();
+        if (parent != null && !Files.exists(parent)) {
+            Files.createDirectories(parent);
+        }
+
+        if (!Files.exists(path)) {
+            Files.writeString(path, "");
+        }
+    }
+
     private static void appendToFile(Path outputPath, String output) throws Exception {
         ensureParentDirectories(outputPath);
         Files.writeString(outputPath, output + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
@@ -219,6 +230,7 @@ public class Main {
             Path outputPath = null;
             Path errorPath = null;
             boolean appendOutput = false;
+            boolean appendError = false;
             List<String> commandParts = new ArrayList<>();
 
             for (int i = 0; i < parts.size(); i++) {
@@ -242,9 +254,19 @@ public class Main {
                     }
                 }
 
-                if (token.equals("2>") || token.equals("2>>")) {
+                if (token.equals("2>")) {
                     if (i + 1 < parts.size()) {
                         errorPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
+                        appendError = false;
+                        i++;
+                        continue;
+                    }
+                }
+
+                if (token.equals("2>>")) {
+                    if (i + 1 < parts.size()) {
+                        errorPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
+                        appendError = true;
                         i++;
                         continue;
                     }
@@ -281,7 +303,11 @@ public class Main {
                 }
 
                 if (errorPath != null) {
-                    touchFile(errorPath);
+                    if (appendError) {
+                        ensureFileExists(errorPath);
+                    } else {
+                        touchFile(errorPath);
+                    }
                 }
             } else if (command.equals("pwd")) {
 
@@ -296,7 +322,11 @@ public class Main {
                 }
 
                 if (errorPath != null) {
-                    touchFile(errorPath);
+                    if (appendError) {
+                        ensureFileExists(errorPath);
+                    } else {
+                        touchFile(errorPath);
+                    }
                 }
             } else if (command.equals("cd")) {
 
@@ -330,13 +360,21 @@ public class Main {
                     currentDirectory = targetDir;
 
                     if (errorPath != null) {
-                        touchFile(errorPath);
+                        if (appendError) {
+                            ensureFileExists(errorPath);
+                        } else {
+                            touchFile(errorPath);
+                        }
                     }
 
                 } else {
                     String error = "cd: " + pathArg + ": No such file or directory";
                     if (errorPath != null) {
-                        writeOutput(errorPath, error);
+                        if (appendError) {
+                            appendToFile(errorPath, error);
+                        } else {
+                            writeOutput(errorPath, error);
+                        }
                     } else {
                         System.err.println(error);
                     }
@@ -373,7 +411,11 @@ public class Main {
                 }
 
                 if (errorPath != null) {
-                    touchFile(errorPath);
+                    if (appendError) {
+                        ensureFileExists(errorPath);
+                    } else {
+                        touchFile(errorPath);
+                    }
                 }
             } else {
 
@@ -398,7 +440,11 @@ public class Main {
 
                 if (errorPath != null) {
                     ensureParentDirectories(errorPath);
-                    pb.redirectError(errorPath.toFile());
+                    if (appendError) {
+                        pb.redirectError(ProcessBuilder.Redirect.appendTo(errorPath.toFile()));
+                    } else {
+                        pb.redirectError(errorPath.toFile());
+                    }
                 } else {
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 }
