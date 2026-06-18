@@ -144,8 +144,21 @@ public class Main {
         return args;
     }
 
+    private static void ensureParentDirectories(Path path) throws Exception {
+        Path parent = path.getParent();
+        if (parent != null && !Files.exists(parent)) {
+            Files.createDirectories(parent);
+        }
+    }
+
     private static void writeOutput(Path outputPath, String output) throws Exception {
+        ensureParentDirectories(outputPath);
         Files.writeString(outputPath, output + System.lineSeparator());
+    }
+
+    private static void touchFile(Path path) throws Exception {
+        ensureParentDirectories(path);
+        Files.writeString(path, "");
     }
 
     public static void main(String[] args) throws Exception {
@@ -217,12 +230,20 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
+
+                if (errorPath != null) {
+                    touchFile(errorPath);
+                }
             } else if (command.equals("pwd")) {
 
                 if (outputPath != null) {
                     writeOutput(outputPath, currentDirectory.toString());
                 } else {
                     System.out.println(currentDirectory);
+                }
+
+                if (errorPath != null) {
+                    touchFile(errorPath);
                 }
             } else if (command.equals("cd")) {
 
@@ -255,10 +276,17 @@ public class Main {
 
                     currentDirectory = targetDir;
 
-                } else {
+                    if (errorPath != null) {
+                        touchFile(errorPath);
+                    }
 
-                    System.out.println(
-                            "cd: " + pathArg + ": No such file or directory");
+                } else {
+                    String error = "cd: " + pathArg + ": No such file or directory";
+                    if (errorPath != null) {
+                        writeOutput(errorPath, error);
+                    } else {
+                        System.err.println(error);
+                    }
                 }
             } else if (command.equals("type")) {
 
@@ -286,6 +314,10 @@ public class Main {
                 } else {
                     System.out.println(output);
                 }
+
+                if (errorPath != null) {
+                    touchFile(errorPath);
+                }
             } else {
 
                 Path executable = findExecutable(command);
@@ -308,12 +340,14 @@ public class Main {
                 pb.directory(currentDirectory.toFile());
 
                 if (errorPath != null) {
+                    ensureParentDirectories(errorPath);
                     pb.redirectError(errorPath.toFile());
                 } else {
                     pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                 }
 
                 if (outputPath != null) {
+                    ensureParentDirectories(outputPath);
                     pb.redirectOutput(outputPath.toFile());
                 }
 
