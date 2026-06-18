@@ -712,6 +712,51 @@ public class Main {
                     }
 
                     Process p = pb.start();
+
+                    if (background && isLast && segments.size() == 1) {
+                        int jobId;
+                        synchronized (freeJobIds) {
+                            if (!freeJobIds.isEmpty()) {
+                                jobId = freeJobIds.poll();
+                            } else {
+                                jobId = nextJobId++;
+                            }
+                        }
+                        String cmdLine = String.join(" ", seg);
+                        Job job = new Job(jobId, p, cmdLine);
+                        backgroundJobs.add(job);
+                        System.out.println("[" + jobId + "] " + p.pid());
+
+                        Thread t = new Thread(() -> {
+                            try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                                String line;
+                                while ((line = reader.readLine()) != null) {
+                                    System.out.println(line);
+                                }
+                            } catch (Exception ignored) {
+                            }
+
+                            try {
+                                p.waitFor();
+                                job.done = true;
+                                try {
+                                    job.exitCode = p.exitValue();
+                                } catch (Exception ignored) {
+                                }
+                                synchronized (completedJobs) {
+                                    completedJobs.add(job);
+                                }
+                            } catch (Exception ignored) {
+                            }
+
+                        });
+
+                        t.setDaemon(true);
+                        t.start();
+
+                        continue;
+                    }
+
                     processList.add(p);
 
                     if (previousProcess != null) {
