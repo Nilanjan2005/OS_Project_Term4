@@ -18,6 +18,7 @@ public class Main {
         return cmd.equals("echo")
                 || cmd.equals("exit")
                 || cmd.equals("type")
+                || cmd.equals("jobs")
                 || cmd.equals("pwd")
                 || cmd.equals("cd");
     }
