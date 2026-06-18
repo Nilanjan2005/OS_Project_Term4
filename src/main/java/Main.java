@@ -4,6 +4,7 @@ import java.io.File;
 import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Scanner;
@@ -91,14 +92,33 @@ public class Main {
             }
 
             if (!inSingleQuotes && !inDoubleQuotes) {
+                if (c == '1' && i + 2 < input.length() && input.charAt(i + 1) == '>' && input.charAt(i + 2) == '>') {
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+                    args.add("1>>");
+                    i += 2;
+                    continue;
+                }
+
                 if (c == '1' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
                     if (current.length() > 0) {
                         args.add(current.toString());
                         current.setLength(0);
                     }
-
                     args.add("1>");
                     i++;
+                    continue;
+                }
+
+                if (c == '2' && i + 2 < input.length() && input.charAt(i + 1) == '>' && input.charAt(i + 2) == '>') {
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+                    args.add("2>>");
+                    i += 2;
                     continue;
                 }
 
@@ -107,8 +127,17 @@ public class Main {
                         args.add(current.toString());
                         current.setLength(0);
                     }
-
                     args.add("2>");
+                    i++;
+                    continue;
+                }
+
+                if (c == '>' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+                    args.add(">>");
                     i++;
                     continue;
                 }
@@ -161,6 +190,11 @@ public class Main {
         Files.writeString(path, "");
     }
 
+    private static void appendToFile(Path outputPath, String output) throws Exception {
+        ensureParentDirectories(outputPath);
+        Files.writeString(outputPath, output + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+    }
+
     public static void main(String[] args) throws Exception {
 
         Scanner sc = new Scanner(System.in);
@@ -184,6 +218,7 @@ public class Main {
 
             Path outputPath = null;
             Path errorPath = null;
+            boolean appendOutput = false;
             List<String> commandParts = new ArrayList<>();
 
             for (int i = 0; i < parts.size(); i++) {
@@ -192,12 +227,22 @@ public class Main {
                 if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         outputPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
+                        appendOutput = false;
                         i++;
                         continue;
                     }
                 }
 
-                if (token.equals("2>")) {
+                if (token.equals(">>") || token.equals("1>>")) {
+                    if (i + 1 < parts.size()) {
+                        outputPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
+                        appendOutput = true;
+                        i++;
+                        continue;
+                    }
+                }
+
+                if (token.equals("2>") || token.equals("2>>")) {
                     if (i + 1 < parts.size()) {
                         errorPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
                         i++;
@@ -226,7 +271,11 @@ public class Main {
                 }
 
                 if (outputPath != null) {
-                    writeOutput(outputPath, output);
+                    if (appendOutput) {
+                        appendToFile(outputPath, output);
+                    } else {
+                        writeOutput(outputPath, output);
+                    }
                 } else {
                     System.out.println(output);
                 }
@@ -237,7 +286,11 @@ public class Main {
             } else if (command.equals("pwd")) {
 
                 if (outputPath != null) {
-                    writeOutput(outputPath, currentDirectory.toString());
+                    if (appendOutput) {
+                        appendToFile(outputPath, currentDirectory.toString());
+                    } else {
+                        writeOutput(outputPath, currentDirectory.toString());
+                    }
                 } else {
                     System.out.println(currentDirectory);
                 }
@@ -310,7 +363,11 @@ public class Main {
                 }
 
                 if (outputPath != null) {
-                    writeOutput(outputPath, output);
+                    if (appendOutput) {
+                        appendToFile(outputPath, output);
+                    } else {
+                        writeOutput(outputPath, output);
+                    }
                 } else {
                     System.out.println(output);
                 }
@@ -348,7 +405,11 @@ public class Main {
 
                 if (outputPath != null) {
                     ensureParentDirectories(outputPath);
-                    pb.redirectOutput(outputPath.toFile());
+                    if (appendOutput) {
+                        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outputPath.toFile()));
+                    } else {
+                        pb.redirectOutput(outputPath.toFile());
+                    }
                 }
 
                 Process process = pb.start();
