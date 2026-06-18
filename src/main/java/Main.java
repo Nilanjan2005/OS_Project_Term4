@@ -32,6 +32,7 @@ public class Main {
     }
 
     private static final List<Job> backgroundJobs = new ArrayList<>();
+    private static final List<Job> completedJobs = new ArrayList<>();
     private static int nextJobId = 1;
 
     private static boolean isBuiltin(String cmd) {
@@ -230,6 +231,29 @@ public class Main {
         Files.writeString(outputPath, output + System.lineSeparator(), StandardOpenOption.CREATE, StandardOpenOption.APPEND);
     }
 
+    private static void flushCompletedJobs() {
+        synchronized (completedJobs) {
+            if (!completedJobs.isEmpty()) {
+                int maxId = 0;
+                int secondMaxId = 0;
+                for (Job jb : backgroundJobs) {
+                    if (jb.id > maxId) {
+                        secondMaxId = maxId;
+                        maxId = jb.id;
+                    } else if (jb.id > secondMaxId) {
+                        secondMaxId = jb.id;
+                    }
+                }
+                for (Job job : new ArrayList<>(completedJobs)) {
+                    String marker = (job.id == maxId) ? "+" : (job.id == secondMaxId ? "-" : " ");
+                    System.out.println("[" + job.id + "]" + marker + "  Done                 " + job.command);
+                    completedJobs.remove(job);
+                    backgroundJobs.remove(job);
+                }
+            }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
 
         Scanner sc = new Scanner(System.in);
@@ -241,6 +265,7 @@ public class Main {
 
         while (true) {
 
+            flushCompletedJobs();
             System.out.print("$ ");
 
             String input = sc.nextLine();
@@ -688,19 +713,9 @@ public class Main {
                                     job.exitCode = p.exitValue();
                                 } catch (Exception ignored) {
                                 }
-
-                                int maxId = 0;
-                                int secondMaxId = 0;
-                                for (Job jb : backgroundJobs) {
-                                    if (jb.id > maxId) {
-                                        secondMaxId = maxId;
-                                        maxId = jb.id;
-                                    } else if (jb.id > secondMaxId) {
-                                        secondMaxId = jb.id;
-                                    }
+                                synchronized (completedJobs) {
+                                    completedJobs.add(job);
                                 }
-                                String marker = (job.id == maxId) ? "+" : (job.id == secondMaxId ? "-" : " ");
-                                System.out.println("[" + job.id + "]" + marker + "  Done                 " + job.command);
                             } catch (Exception ignored) {
                             }
 
