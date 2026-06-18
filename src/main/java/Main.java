@@ -688,6 +688,19 @@ public class Main {
                                     job.exitCode = p.exitValue();
                                 } catch (Exception ignored) {
                                 }
+
+                                int maxId = 0;
+                                int secondMaxId = 0;
+                                for (Job jb : backgroundJobs) {
+                                    if (jb.id > maxId) {
+                                        secondMaxId = maxId;
+                                        maxId = jb.id;
+                                    } else if (jb.id > secondMaxId) {
+                                        secondMaxId = jb.id;
+                                    }
+                                }
+                                String marker = (job.id == maxId) ? "+" : (job.id == secondMaxId ? "-" : " ");
+                                System.out.println("[" + job.id + "]" + marker + "  Done                 " + job.command);
                             } catch (Exception ignored) {
                             }
 
