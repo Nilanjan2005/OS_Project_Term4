@@ -90,6 +90,29 @@ public class Main {
                 continue;
             }
 
+            if (!inSingleQuotes && !inDoubleQuotes) {
+                if (c == '1' && i + 1 < input.length() && input.charAt(i + 1) == '>') {
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+
+                    args.add("1>");
+                    i++;
+                    continue;
+                }
+
+                if (c == '>' || c == '|') {
+                    if (current.length() > 0) {
+                        args.add(current.toString());
+                        current.setLength(0);
+                    }
+
+                    args.add(String.valueOf(c));
+                    continue;
+                }
+            }
+
             if (Character.isWhitespace(c)
                     && !inSingleQuotes
                     && !inDoubleQuotes) {
@@ -136,19 +159,36 @@ public class Main {
             }
 
             Path outputPath = null;
+            Path errorPath = null;
+            List<String> commandParts = new ArrayList<>();
 
             for (int i = 0; i < parts.size(); i++) {
-                if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
+                String token = parts.get(i);
+
+                if (token.equals(">") || token.equals("1>")) {
                     if (i + 1 < parts.size()) {
                         outputPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
+                        i++;
+                        continue;
                     }
-
-                    parts = new ArrayList<>(parts.subList(0, i));
-                    break;
                 }
+
+                if (token.equals("2>")) {
+                    if (i + 1 < parts.size()) {
+                        errorPath = currentDirectory.resolve(parts.get(i + 1)).normalize();
+                        i++;
+                        continue;
+                    }
+                }
+
+                commandParts.add(token);
             }
 
-            String command = parts.get(0);
+            if (commandParts.isEmpty()) {
+                continue;
+            }
+
+            String command = commandParts.get(0);
 
             if (command.equals("exit")) {
                 break;
@@ -175,11 +215,11 @@ public class Main {
                 }
             } else if (command.equals("cd")) {
 
-                if (parts.size() < 2) {
+                if (commandParts.size() < 2) {
                     continue;
                 }
 
-                String pathArg = parts.get(1);
+                String pathArg = commandParts.get(1);
 
                 Path targetDir;
 
@@ -211,11 +251,11 @@ public class Main {
                 }
             } else if (command.equals("type")) {
 
-                if (parts.size() < 2) {
+                if (commandParts.size() < 2) {
                     continue;
                 }
 
-                String target = parts.get(1);
+                String target = commandParts.get(1);
                 String output;
 
                 if (isBuiltin(target)) {
@@ -248,14 +288,19 @@ public class Main {
 
                 processArgs.add(command);
 
-                for (int i = 1; i < parts.size(); i++) {
-                    processArgs.add(parts.get(i));
+                for (int i = 1; i < commandParts.size(); i++) {
+                    processArgs.add(commandParts.get(i));
                 }
 
                 ProcessBuilder pb = new ProcessBuilder(processArgs);
 
                 pb.directory(currentDirectory.toFile());
-                pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+
+                if (errorPath != null) {
+                    pb.redirectError(errorPath.toFile());
+                } else {
+                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                }
 
                 if (outputPath != null) {
                     pb.redirectOutput(outputPath.toFile());
