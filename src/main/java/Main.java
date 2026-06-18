@@ -4,7 +4,6 @@ import java.io.InputStreamReader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 
@@ -38,6 +37,37 @@ public class Main {
         return null;
     }
 
+    private static List<String> parseCommand(String input) {
+        List<String> args = new ArrayList<>();
+
+        StringBuilder current = new StringBuilder();
+        boolean inSingleQuotes = false;
+
+        for (int i = 0; i < input.length(); i++) {
+            char c = input.charAt(i);
+
+            if (c == '\'') {
+                inSingleQuotes = !inSingleQuotes;
+                continue;
+            }
+
+            if (Character.isWhitespace(c) && !inSingleQuotes) {
+                if (current.length() > 0) {
+                    args.add(current.toString());
+                    current.setLength(0);
+                }
+            } else {
+                current.append(c);
+            }
+        }
+
+        if (current.length() > 0) {
+            args.add(current.toString());
+        }
+
+        return args;
+    }
+
     public static void main(String[] args) throws Exception {
 
         Scanner sc = new Scanner(System.in);
@@ -53,13 +83,13 @@ public class Main {
 
             String input = sc.nextLine();
 
-            String[] parts = input.split(" ");
+            List<String> parts = parseCommand(input);
 
-            if (parts.length == 0) {
+            if (parts.isEmpty()) {
                 continue;
             }
 
-            String command = parts[0];
+            String command = parts.get(0);
 
             if (command.equals("exit")) {
                 break;
@@ -67,10 +97,10 @@ public class Main {
 
             else if (command.equals("echo")) {
 
-                if (parts.length > 1) {
+                if (parts.size() > 1) {
                     System.out.println(
                             String.join(" ",
-                                    Arrays.copyOfRange(parts, 1, parts.length)));
+                                    parts.subList(1, parts.size())));
                 } else {
                     System.out.println();
                 }
@@ -82,11 +112,11 @@ public class Main {
 
             else if (command.equals("cd")) {
 
-                if (parts.length < 2) {
+                if (parts.size() < 2) {
                     continue;
                 }
 
-                String pathArg = parts[1];
+                String pathArg = parts.get(1);
 
                 Path targetDir;
 
@@ -120,11 +150,11 @@ public class Main {
 
             else if (command.equals("type")) {
 
-                if (parts.length < 2) {
+                if (parts.size() < 2) {
                     continue;
                 }
 
-                String target = parts[1];
+                String target = parts.get(1);
 
                 if (isBuiltin(target)) {
 
@@ -155,8 +185,8 @@ public class Main {
 
                 processArgs.add(command);
 
-                for (int i = 1; i < parts.length; i++) {
-                    processArgs.add(parts[i]);
+                for (int i = 1; i < parts.size(); i++) {
+                    processArgs.add(parts.get(i));
                 }
 
                 ProcessBuilder pb = new ProcessBuilder(processArgs);
