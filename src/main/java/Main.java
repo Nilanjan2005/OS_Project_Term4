@@ -43,7 +43,9 @@ public class Main {
         Scanner sc = new Scanner(System.in);
 
         Path currentDirectory =
-                Path.of(System.getProperty("user.dir")).toAbsolutePath().normalize();
+                Path.of(System.getProperty("user.dir"))
+                        .toAbsolutePath()
+                        .normalize();
 
         while (true) {
 
@@ -88,9 +90,17 @@ public class Main {
 
                 Path targetDir;
 
-                if (Path.of(pathArg).isAbsolute()) {
+                if (pathArg.equals("~")) {
+
+                    String homeDir = System.getenv("HOME");
+                    targetDir = Path.of(homeDir);
+
+                } else if (Path.of(pathArg).isAbsolute()) {
+
                     targetDir = Path.of(pathArg);
+
                 } else {
+
                     targetDir = currentDirectory.resolve(pathArg);
                 }
 
