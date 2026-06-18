@@ -14,6 +14,20 @@ import java.util.Scanner;
 
 public class Main {
 
+    private static class Job {
+
+        int id;
+        Process process;
+
+        Job(int id, Process p) {
+            this.id = id;
+            this.process = p;
+        }
+    }
+
+    private static final List<Job> backgroundJobs = new ArrayList<>();
+    private static int nextJobId = 1;
+
     private static boolean isBuiltin(String cmd) {
         return cmd.equals("echo")
                 || cmd.equals("exit")
@@ -146,7 +160,7 @@ public class Main {
                     continue;
                 }
 
-                if (c == '>' || c == '|') {
+                if (c == '>' || c == '|' || c == '&') {
                     if (current.length() > 0) {
                         args.add(current.toString());
                         current.setLength(0);
@@ -277,6 +291,13 @@ public class Main {
                 }
 
                 commandParts.add(token);
+            }
+
+            // background job detection: trailing '&'
+            boolean background = false;
+            if (!commandParts.isEmpty() && commandParts.get(commandParts.size() - 1).equals("&")) {
+                background = true;
+                commandParts.remove(commandParts.size() - 1);
             }
 
             if (commandParts.isEmpty()) {
@@ -564,6 +585,15 @@ public class Main {
                     }
 
                     Process p = pb.start();
+
+                    // If this is a single-segment background job, register and report it
+                    if (background && isLast && segments.size() == 1) {
+                        int jobId = nextJobId++;
+                        backgroundJobs.add(new Job(jobId, p));
+                        System.out.println("[" + jobId + "] " + p.pid());
+                        // don't wait or consume output for background jobs
+                        continue;
+                    }
 
                     // feed inputData to process stdin if present
                     if (inputData != null) {
