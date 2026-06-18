@@ -130,26 +130,53 @@ public class Main {
                 continue;
             }
 
-            String command = parts.get(0);
+          String outputFile = null;
+
+        for (int i = 0; i < parts.size(); i++) {
+             if (parts.get(i).equals(">") || parts.get(i).equals("1>")) {
+                if (i + 1 < parts.size()) {
+                 outputFile = parts.get(i + 1);
+        }
+
+        parts = new ArrayList<>(parts.subList(0, i));
+        break;
+    }
+}
+
+    String command = parts.get(0);
 
             if (command.equals("exit")) {
                 break;
             }
 
-            else if (command.equals("echo")) {
+          else if (command.equals("echo")) {
 
-                if (parts.size() > 1) {
-                    System.out.println(
-                            String.join(" ",
-                                    parts.subList(1, parts.size())));
-                } else {
-                    System.out.println();
-                }
-            }
+    String output = "";
 
-            else if (command.equals("pwd")) {
-                System.out.println(currentDirectory);
-            }
+    if (parts.size() > 1) {
+        output = String.join(" ",
+                parts.subList(1, parts.size()));
+    }
+
+    if (outputFile != null) {
+        Files.writeString(
+                currentDirectory.resolve(outputFile),
+                output + System.lineSeparator());
+    } else {
+        System.out.println(output);
+    }
+}
+
+           else if (command.equals("pwd")) {
+
+    if (outputFile != null) {
+        Files.writeString(
+                currentDirectory.resolve(outputFile),
+                currentDirectory + System.lineSeparator());
+    } else {
+        System.out.println(currentDirectory);
+    }
+}
 
             else if (command.equals("cd")) {
 
@@ -230,22 +257,30 @@ public class Main {
                     processArgs.add(parts.get(i));
                 }
 
-                ProcessBuilder pb = new ProcessBuilder(processArgs);
+               ProcessBuilder pb = new ProcessBuilder(processArgs);
 
-                pb.directory(currentDirectory.toFile());
+            pb.directory(currentDirectory.toFile());
 
-                Process process = pb.start();
+        if (outputFile != null) {
+                pb.redirectOutput(
+            currentDirectory.resolve(outputFile).toFile());
+        }
 
-                try (BufferedReader reader =
-                             new BufferedReader(
-                                     new InputStreamReader(process.getInputStream()))) {
+            Process process = pb.start();
 
-                    String line;
+              if (outputFile == null) {
 
-                    while ((line = reader.readLine()) != null) {
-                        System.out.println(line);
-                    }
-                }
+        try (BufferedReader reader =
+                 new BufferedReader(
+                         new InputStreamReader(process.getInputStream()))) {
+
+        String line;
+
+        while ((line = reader.readLine()) != null) {
+            System.out.println(line);
+        }
+    }
+}
 
                 process.waitFor();
             }
