@@ -610,12 +610,34 @@ public class Main {
 
                     Process p = pb.start();
 
-                    // If this is a single-segment background job, register and report it
+                    // If this is a single-segment background job, register, report it,
+                    // and start a daemon thread to forward its stdout to the shell.
                     if (background && isLast && segments.size() == 1) {
                         int jobId = nextJobId++;
-                        backgroundJobs.add(new Job(jobId, p));
+                        Job job = new Job(jobId, p);
+                        backgroundJobs.add(job);
                         System.out.println("[" + jobId + "] " + p.pid());
-                        // don't wait or consume output for background jobs
+
+                        Thread t = new Thread(() -> {
+                            try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                                String line;
+                                while ((line = reader.readLine()) != null) {
+                                    System.out.println(line);
+                                }
+                            } catch (Exception ignored) {
+                            }
+
+                            try {
+                                p.waitFor();
+                            } catch (Exception ignored) {
+                            }
+
+                            backgroundJobs.remove(job);
+                        });
+
+                        t.setDaemon(true);
+                        t.start();
+
                         continue;
                     }
 
