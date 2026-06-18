@@ -1,6 +1,5 @@
 
 import java.io.BufferedReader;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -543,6 +542,10 @@ public class Main {
                 }
 
                 byte[] inputData = null;
+                Process previousProcess = null;
+                List<Thread> streamThreads = new ArrayList<>();
+                List<Process> processList = new ArrayList<>();
+                boolean pipelineError = false;
 
                 for (int si = 0; si < segments.size(); si++) {
                     List<String> seg = segments.get(si);
@@ -551,11 +554,9 @@ public class Main {
                     }
 
                     String segCmd = seg.get(0);
-
                     boolean isLast = (si == segments.size() - 1);
 
                     if (isBuiltin(segCmd)) {
-                        // Run builtin and capture its stdout into inputData
                         String builtOut = "";
 
                         if (segCmd.equals("echo")) {
@@ -608,7 +609,6 @@ public class Main {
                             }
                         } else if (segCmd.equals("jobs")) {
                             StringBuilder sb = new StringBuilder();
-                            // determine markers (most recent '+' and previous '-')
                             int maxId = 0;
                             int secondMaxId = 0;
                             for (Job jb : backgroundJobs) {
@@ -639,8 +639,10 @@ public class Main {
                                     synchronized (completedJobs) {
                                         completedJobs.remove(j);
                                     }
+                                    synchronized (freeJobIds) {
+                                        freeJobIds.add(j.id);
+                                    }
                                 } else {
-                                    // process not alive but not marked done: treat as done
                                     if (sb.length() > 0) {
                                         sb.append(System.lineSeparator());
                                     }
@@ -651,14 +653,17 @@ public class Main {
                                     synchronized (completedJobs) {
                                         completedJobs.remove(j);
                                     }
+                                    synchronized (freeJobIds) {
+                                        freeJobIds.add(j.id);
+                                    }
                                 }
                             }
                             builtOut = sb.toString();
                         }
 
                         inputData = builtOut.getBytes();
+                        previousProcess = null;
 
-                        // If this is the last segment, output or redirect
                         if (isLast) {
                             if (outputPath != null) {
                                 if (appendOutput) {
@@ -676,18 +681,16 @@ public class Main {
                         continue;
                     }
 
-                    // External command
                     Path exec = findExecutable(segCmd);
                     if (exec == null) {
                         System.out.println(segCmd + ": not found");
-                        inputData = null;
+                        pipelineError = true;
                         break;
                     }
 
                     ProcessBuilder pb = new ProcessBuilder(seg);
                     pb.directory(currentDirectory.toFile());
 
-                    // stderr handling: apply to last segment
                     if (errorPath != null && isLast) {
                         ensureParentDirectories(errorPath);
                         if (appendError) {
@@ -699,7 +702,6 @@ public class Main {
                         pb.redirectError(ProcessBuilder.Redirect.INHERIT);
                     }
 
-                    // stdout handling for last segment
                     if (isLast && outputPath != null) {
                         ensureParentDirectories(outputPath);
                         if (appendOutput) {
@@ -710,55 +712,26 @@ public class Main {
                     }
 
                     Process p = pb.start();
+                    processList.add(p);
 
-                    // If this is a single-segment background job, register, report it,
-                    // and start a daemon thread to forward its stdout to the shell.
-                    if (background && isLast && segments.size() == 1) {
-                        int jobId;
-                        synchronized (freeJobIds) {
-                            if (!freeJobIds.isEmpty()) {
-                                jobId = freeJobIds.poll();
-                            } else {
-                                jobId = nextJobId++;
-                            }
-                        }
-                        String cmdLine = String.join(" ", seg);
-                        Job job = new Job(jobId, p, cmdLine);
-                        backgroundJobs.add(job);
-                        System.out.println("[" + jobId + "] " + p.pid());
-
-                        Thread t = new Thread(() -> {
-                            try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
-                                String line;
-                                while ((line = reader.readLine()) != null) {
-                                    System.out.println(line);
+                    if (previousProcess != null) {
+                        Process sourceProcess = previousProcess;
+                        Process destProcess = p;
+                        Thread connector = new Thread(() -> {
+                            try (InputStream source = sourceProcess.getInputStream(); OutputStream dest = destProcess.getOutputStream()) {
+                                byte[] buf = new byte[8192];
+                                int read;
+                                while ((read = source.read(buf)) != -1) {
+                                    dest.write(buf, 0, read);
+                                    dest.flush();
                                 }
                             } catch (Exception ignored) {
                             }
-
-                            try {
-                                p.waitFor();
-                                job.done = true;
-                                try {
-                                    job.exitCode = p.exitValue();
-                                } catch (Exception ignored) {
-                                }
-                                synchronized (completedJobs) {
-                                    completedJobs.add(job);
-                                }
-                            } catch (Exception ignored) {
-                            }
-
                         });
-
-                        t.setDaemon(true);
-                        t.start();
-
-                        continue;
-                    }
-
-                    // feed inputData to process stdin if present
-                    if (inputData != null) {
+                        connector.setDaemon(true);
+                        connector.start();
+                        streamThreads.add(connector);
+                    } else if (inputData != null) {
                         try (OutputStream os = p.getOutputStream()) {
                             os.write(inputData);
                         }
@@ -766,20 +739,7 @@ public class Main {
                         p.getOutputStream().close();
                     }
 
-                    if (!isLast) {
-                        // capture output into inputData for next segment
-                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                        try (InputStream is = p.getInputStream()) {
-                            byte[] buf = new byte[8192];
-                            int r;
-                            while ((r = is.read(buf)) != -1) {
-                                baos.write(buf, 0, r);
-                            }
-                        }
-                        p.waitFor();
-                        inputData = baos.toByteArray();
-                    } else {
-                        // last segment: if no file redirection, print to stdout
+                    if (isLast) {
                         if (outputPath == null) {
                             try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
                                 String line;
@@ -788,7 +748,21 @@ public class Main {
                                 }
                             }
                         }
-                        p.waitFor();
+                    }
+
+                    previousProcess = p;
+                    inputData = null;
+                }
+
+                if (!pipelineError) {
+                    for (Process proc : processList) {
+                        proc.waitFor();
+                    }
+                    for (Thread thread : streamThreads) {
+                        try {
+                            thread.join();
+                        } catch (InterruptedException ignored) {
+                        }
                     }
                 }
             }
