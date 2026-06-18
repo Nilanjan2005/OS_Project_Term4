@@ -18,10 +18,12 @@ public class Main {
 
         int id;
         Process process;
+        String command;
 
-        Job(int id, Process p) {
+        Job(int id, Process p, String command) {
             this.id = id;
             this.process = p;
+            this.command = command;
         }
     }
 
@@ -447,7 +449,9 @@ public class Main {
                 for (Job j : new ArrayList<>(backgroundJobs)) {
                     Process p = j.process;
                     if (p.isAlive()) {
-                        System.out.println("[" + j.id + "] " + p.pid());
+                        String marker = (j.id == nextJobId - 1) ? "+" : " ";
+                        String line = "[" + j.id + "]" + marker + "  Running                 " + j.command + " &";
+                        System.out.println(line);
                     } else {
                         backgroundJobs.remove(j);
                     }
@@ -547,7 +551,10 @@ public class Main {
                                     if (sb.length() > 0) {
                                         sb.append(System.lineSeparator());
                                     }
-                                    sb.append("[").append(j.id).append("] ").append(p.pid());
+                                    String marker = (j.id == nextJobId - 1) ? "+" : " ";
+                                    sb.append("[").append(j.id).append("]").append(marker)
+                                            .append("  Running                 ")
+                                            .append(j.command).append(" &");
                                 } else {
                                     backgroundJobs.remove(j);
                                 }
@@ -614,7 +621,8 @@ public class Main {
                     // and start a daemon thread to forward its stdout to the shell.
                     if (background && isLast && segments.size() == 1) {
                         int jobId = nextJobId++;
-                        Job job = new Job(jobId, p);
+                        String cmdLine = String.join(" ", seg);
+                        Job job = new Job(jobId, p, cmdLine);
                         backgroundJobs.add(job);
                         System.out.println("[" + jobId + "] " + p.pid());
 
