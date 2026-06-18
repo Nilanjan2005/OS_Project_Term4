@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.PriorityQueue;
 import java.util.Scanner;
 
 public class Main {
@@ -33,6 +34,7 @@ public class Main {
 
     private static final List<Job> backgroundJobs = new ArrayList<>();
     private static final List<Job> completedJobs = new ArrayList<>();
+    private static final PriorityQueue<Integer> freeJobIds = new PriorityQueue<>();
     private static int nextJobId = 1;
 
     private static boolean isBuiltin(String cmd) {
@@ -249,6 +251,9 @@ public class Main {
                     System.out.println("[" + job.id + "]" + marker + "  Done                 " + job.command);
                     completedJobs.remove(job);
                     backgroundJobs.remove(job);
+                    synchronized (freeJobIds) {
+                        freeJobIds.add(job.id);
+                    }
                 }
             }
         }
@@ -497,6 +502,9 @@ public class Main {
                         synchronized (completedJobs) {
                             completedJobs.remove(j);
                         }
+                        synchronized (freeJobIds) {
+                            freeJobIds.add(j.id);
+                        }
                     } else {
                         // process not alive but not marked done: treat as done
                         String line = "[" + j.id + "]" + marker + "  Done                 " + j.command;
@@ -504,6 +512,9 @@ public class Main {
                         backgroundJobs.remove(j);
                         synchronized (completedJobs) {
                             completedJobs.remove(j);
+                        }
+                        synchronized (freeJobIds) {
+                            freeJobIds.add(j.id);
                         }
                     }
                 }
@@ -703,7 +714,14 @@ public class Main {
                     // If this is a single-segment background job, register, report it,
                     // and start a daemon thread to forward its stdout to the shell.
                     if (background && isLast && segments.size() == 1) {
-                        int jobId = nextJobId++;
+                        int jobId;
+                        synchronized (freeJobIds) {
+                            if (!freeJobIds.isEmpty()) {
+                                jobId = freeJobIds.poll();
+                            } else {
+                                jobId = nextJobId++;
+                            }
+                        }
                         String cmdLine = String.join(" ", seg);
                         Job job = new Job(jobId, p, cmdLine);
                         backgroundJobs.add(job);
