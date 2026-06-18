@@ -1,7 +1,10 @@
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -418,62 +421,183 @@ public class Main {
                     }
                 }
             } else {
+                // Support pipelines by splitting on '|'
+                List<List<String>> segments = new ArrayList<>();
+                List<String> cur = new ArrayList<>();
+                for (String t : commandParts) {
+                    if (t.equals("|")) {
+                        if (!cur.isEmpty()) {
+                            segments.add(cur);
+                            cur = new ArrayList<>();
+                        }
+                    } else {
+                        cur.add(t);
+                    }
+                }
 
-                Path executable = findExecutable(command);
+                if (!cur.isEmpty()) {
+                    segments.add(cur);
+                }
 
-                if (executable == null) {
-                    System.out.println(command + ": not found");
+                if (segments.isEmpty()) {
                     continue;
                 }
 
-                List<String> processArgs = new ArrayList<>();
+                byte[] inputData = null;
 
-                processArgs.add(command);
-
-                for (int i = 1; i < commandParts.size(); i++) {
-                    processArgs.add(commandParts.get(i));
-                }
-
-                ProcessBuilder pb = new ProcessBuilder(processArgs);
-
-                pb.directory(currentDirectory.toFile());
-
-                if (errorPath != null) {
-                    ensureParentDirectories(errorPath);
-                    if (appendError) {
-                        pb.redirectError(ProcessBuilder.Redirect.appendTo(errorPath.toFile()));
-                    } else {
-                        pb.redirectError(errorPath.toFile());
+                for (int si = 0; si < segments.size(); si++) {
+                    List<String> seg = segments.get(si);
+                    if (seg.isEmpty()) {
+                        continue;
                     }
-                } else {
-                    pb.redirectError(ProcessBuilder.Redirect.INHERIT);
-                }
 
-                if (outputPath != null) {
-                    ensureParentDirectories(outputPath);
-                    if (appendOutput) {
-                        pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outputPath.toFile()));
-                    } else {
-                        pb.redirectOutput(outputPath.toFile());
+                    String segCmd = seg.get(0);
+
+                    boolean isLast = (si == segments.size() - 1);
+
+                    if (isBuiltin(segCmd)) {
+                        // Run builtin and capture its stdout into inputData
+                        String builtOut = "";
+
+                        if (segCmd.equals("echo")) {
+                            if (seg.size() > 1) {
+                                builtOut = String.join(" ", seg.subList(1, seg.size()));
+                            }
+                        } else if (segCmd.equals("pwd")) {
+                            builtOut = currentDirectory.toString();
+                        } else if (segCmd.equals("type")) {
+                            if (seg.size() > 1) {
+                                String target = seg.get(1);
+                                if (isBuiltin(target)) {
+                                    builtOut = target + " is a shell builtin";
+                                } else {
+                                    Path exe = findExecutable(target);
+                                    if (exe != null) {
+                                        builtOut = target + " is " + exe;
+                                    } else {
+                                        builtOut = target + ": not found";
+                                    }
+                                }
+                            }
+                        } else if (segCmd.equals("cd")) {
+                            if (seg.size() > 1) {
+                                String pathArg = seg.get(1);
+                                Path targetDir;
+                                if (pathArg.equals("~")) {
+                                    String homeDir = System.getenv("HOME");
+                                    targetDir = Path.of(homeDir);
+                                } else if (Path.of(pathArg).isAbsolute()) {
+                                    targetDir = Path.of(pathArg);
+                                } else {
+                                    targetDir = currentDirectory.resolve(pathArg);
+                                }
+                                targetDir = targetDir.normalize();
+                                if (Files.exists(targetDir) && Files.isDirectory(targetDir)) {
+                                    currentDirectory = targetDir;
+                                } else {
+                                    String error = "cd: " + pathArg + ": No such file or directory";
+                                    if (errorPath != null) {
+                                        if (appendError) {
+                                            appendToFile(errorPath, error);
+                                        } else {
+                                            writeOutput(errorPath, error);
+                                        }
+                                    } else {
+                                        System.err.println(error);
+                                    }
+                                }
+                            }
+                        }
+
+                        inputData = builtOut.getBytes();
+
+                        // If this is the last segment, output or redirect
+                        if (isLast) {
+                            if (outputPath != null) {
+                                if (appendOutput) {
+                                    appendToFile(outputPath, builtOut);
+                                } else {
+                                    writeOutput(outputPath, builtOut);
+                                }
+                            } else {
+                                if (!builtOut.isEmpty()) {
+                                    System.out.println(builtOut);
+                                }
+                            }
+                        }
+
+                        continue;
                     }
-                }
 
-                Process process = pb.start();
+                    // External command
+                    Path exec = findExecutable(segCmd);
+                    if (exec == null) {
+                        System.out.println(segCmd + ": not found");
+                        inputData = null;
+                        break;
+                    }
 
-                if (outputPath == null) {
-                    try (BufferedReader reader
-                            = new BufferedReader(
-                                    new InputStreamReader(process.getInputStream()))) {
+                    ProcessBuilder pb = new ProcessBuilder(seg);
+                    pb.directory(currentDirectory.toFile());
 
-                        String line;
+                    // stderr handling: apply to last segment
+                    if (errorPath != null && isLast) {
+                        ensureParentDirectories(errorPath);
+                        if (appendError) {
+                            pb.redirectError(ProcessBuilder.Redirect.appendTo(errorPath.toFile()));
+                        } else {
+                            pb.redirectError(errorPath.toFile());
+                        }
+                    } else {
+                        pb.redirectError(ProcessBuilder.Redirect.INHERIT);
+                    }
 
-                        while ((line = reader.readLine()) != null) {
-                            System.out.println(line);
+                    // stdout handling for last segment
+                    if (isLast && outputPath != null) {
+                        ensureParentDirectories(outputPath);
+                        if (appendOutput) {
+                            pb.redirectOutput(ProcessBuilder.Redirect.appendTo(outputPath.toFile()));
+                        } else {
+                            pb.redirectOutput(outputPath.toFile());
                         }
                     }
-                }
 
-                process.waitFor();
+                    Process p = pb.start();
+
+                    // feed inputData to process stdin if present
+                    if (inputData != null) {
+                        try (OutputStream os = p.getOutputStream()) {
+                            os.write(inputData);
+                        }
+                    } else {
+                        p.getOutputStream().close();
+                    }
+
+                    if (!isLast) {
+                        // capture output into inputData for next segment
+                        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                        try (InputStream is = p.getInputStream()) {
+                            byte[] buf = new byte[8192];
+                            int r;
+                            while ((r = is.read(buf)) != -1) {
+                                baos.write(buf, 0, r);
+                            }
+                        }
+                        p.waitFor();
+                        inputData = baos.toByteArray();
+                    } else {
+                        // last segment: if no file redirection, print to stdout
+                        if (outputPath == null) {
+                            try (BufferedReader reader = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+                                String line;
+                                while ((line = reader.readLine()) != null) {
+                                    System.out.println(line);
+                                }
+                            }
+                        }
+                        p.waitFor();
+                    }
+                }
             }
         }
 
