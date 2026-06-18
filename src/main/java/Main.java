@@ -494,11 +494,17 @@ public class Main {
                         String line = "[" + j.id + "]" + marker + "  Done                 " + j.command;
                         System.out.println(line);
                         backgroundJobs.remove(j);
+                        synchronized (completedJobs) {
+                            completedJobs.remove(j);
+                        }
                     } else {
                         // process not alive but not marked done: treat as done
                         String line = "[" + j.id + "]" + marker + "  Done                 " + j.command;
                         System.out.println(line);
                         backgroundJobs.remove(j);
+                        synchronized (completedJobs) {
+                            completedJobs.remove(j);
+                        }
                     }
                 }
 
@@ -619,6 +625,9 @@ public class Main {
                                             .append("  Done                 ")
                                             .append(j.command);
                                     backgroundJobs.remove(j);
+                                    synchronized (completedJobs) {
+                                        completedJobs.remove(j);
+                                    }
                                 } else {
                                     // process not alive but not marked done: treat as done
                                     if (sb.length() > 0) {
@@ -628,6 +637,9 @@ public class Main {
                                             .append("  Done                 ")
                                             .append(j.command);
                                     backgroundJobs.remove(j);
+                                    synchronized (completedJobs) {
+                                        completedJobs.remove(j);
+                                    }
                                 }
                             }
                             builtOut = sb.toString();
