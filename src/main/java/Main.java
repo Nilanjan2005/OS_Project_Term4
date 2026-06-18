@@ -19,11 +19,15 @@ public class Main {
         int id;
         Process process;
         String command;
+        boolean done;
+        int exitCode;
 
         Job(int id, Process p, String command) {
             this.id = id;
             this.process = p;
             this.command = command;
+            this.done = false;
+            this.exitCode = -1;
         }
     }
 
@@ -445,8 +449,7 @@ public class Main {
                     }
                 }
             } else if (command.equals("jobs")) {
-                // List running background jobs
-                // determine most recent and previous job ids for markers
+                // List background jobs, showing Done for completed jobs then reap them
                 int maxId = 0;
                 int secondMaxId = 0;
                 for (Job jb : backgroundJobs) {
@@ -458,15 +461,22 @@ public class Main {
                     }
                 }
                 for (Job j : new ArrayList<>(backgroundJobs)) {
-                    Process p = j.process;
-                    if (p.isAlive()) {
-                        String marker = (j.id == maxId) ? "+" : (j.id == secondMaxId ? "-" : " ");
+                    String marker = (j.id == maxId) ? "+" : (j.id == secondMaxId ? "-" : " ");
+                    if (!j.done && j.process.isAlive()) {
                         String line = "[" + j.id + "]" + marker + "  Running                 " + j.command + " &";
                         System.out.println(line);
+                    } else if (j.done) {
+                        String line = "[" + j.id + "]" + marker + "  Done                 " + j.command;
+                        System.out.println(line);
+                        backgroundJobs.remove(j);
                     } else {
+                        // process not alive but not marked done: treat as done
+                        String line = "[" + j.id + "]" + marker + "  Done                 " + j.command;
+                        System.out.println(line);
                         backgroundJobs.remove(j);
                     }
                 }
+
             } else {
                 // Support pipelines by splitting on '|'
                 List<List<String>> segments = new ArrayList<>();
@@ -568,16 +578,30 @@ public class Main {
                                 }
                             }
                             for (Job j : new ArrayList<>(backgroundJobs)) {
-                                Process p = j.process;
-                                if (p.isAlive()) {
+                                String marker = (j.id == maxId) ? "+" : (j.id == secondMaxId ? "-" : " ");
+                                if (!j.done && j.process.isAlive()) {
                                     if (sb.length() > 0) {
                                         sb.append(System.lineSeparator());
                                     }
-                                    String marker = (j.id == maxId) ? "+" : (j.id == secondMaxId ? "-" : " ");
                                     sb.append("[").append(j.id).append("]").append(marker)
                                             .append("  Running                 ")
                                             .append(j.command).append(" &");
+                                } else if (j.done) {
+                                    if (sb.length() > 0) {
+                                        sb.append(System.lineSeparator());
+                                    }
+                                    sb.append("[").append(j.id).append("]").append(marker)
+                                            .append("  Done                 ")
+                                            .append(j.command);
+                                    backgroundJobs.remove(j);
                                 } else {
+                                    // process not alive but not marked done: treat as done
+                                    if (sb.length() > 0) {
+                                        sb.append(System.lineSeparator());
+                                    }
+                                    sb.append("[").append(j.id).append("]").append(marker)
+                                            .append("  Done                 ")
+                                            .append(j.command);
                                     backgroundJobs.remove(j);
                                 }
                             }
@@ -659,10 +683,14 @@ public class Main {
 
                             try {
                                 p.waitFor();
+                                job.done = true;
+                                try {
+                                    job.exitCode = p.exitValue();
+                                } catch (Exception ignored) {
+                                }
                             } catch (Exception ignored) {
                             }
 
-                            backgroundJobs.remove(job);
                         });
 
                         t.setDaemon(true);
